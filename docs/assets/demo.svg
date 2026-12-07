@@ -1,0 +1,168 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" role="img" aria-label="TermLink live demo: Browser AI debugging and patching local code">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#070a0f"/>
+      <stop offset="100%" stop-color="#0d1420"/>
+    </linearGradient>
+    <linearGradient id="logoGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .s1 { opacity: 0; animation: fadeStep 12s infinite; animation-delay: 0.2s; }
+      .s2 { opacity: 0; animation: fadeStep 12s infinite; animation-delay: 1.8s; }
+      .s3 { opacity: 0; animation: fadeStep 12s infinite; animation-delay: 3.6s; }
+      .s4 { opacity: 0; animation: fadeStep 12s infinite; animation-delay: 5.6s; }
+      .s5 { opacity: 0; animation: fadeStep 12s infinite; animation-delay: 7.4s; }
+      .pulse { animation: pulseGlow 2.2s ease-in-out infinite; }
+      @keyframes fadeStep {
+        0% { opacity: 0; transform: translateY(4px); }
+        6%, 88% { opacity: 1; transform: translateY(0); }
+        95%, 100% { opacity: 0; transform: translateY(0); }
+      }
+      @keyframes pulseGlow {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.45; }
+      }
+    </style>
+  </defs>
+
+  <!-- Outer Browser Frame -->
+  <rect x="0" y="0" width="960" height="520" rx="16" fill="url(#bgGrad)" stroke="#1f2a3a" stroke-width="1.5"/>
+
+  <!-- Browser Top Bar -->
+  <rect x="1" y="1" width="958" height="42" rx="15" fill="#101620"/>
+  <rect x="1" y="28" width="958" height="15" fill="#101620"/>
+  <line x1="1" y1="43" x2="959" y2="43" stroke="#1f2a3a" stroke-width="1"/>
+  <circle cx="24" cy="22" r="5.5" fill="#ef4444" opacity="0.85"/>
+  <circle cx="42" cy="22" r="5.5" fill="#f59e0b" opacity="0.85"/>
+  <circle cx="60" cy="22" r="5.5" fill="#10b981" opacity="0.85"/>
+
+  <!-- URL Bar -->
+  <rect x="92" y="9" width="440" height="26" rx="7" fill="#090d14" stroke="#223044"/>
+  <text x="108" y="26" class="mono" font-size="12" fill="#8b949e">https://chatgpt.com · claude.ai · gemini.google.com · deepseek.com</text>
+
+  <!-- Extension Badge in Toolbar -->
+  <rect x="820" y="9" width="122" height="26" rx="7" fill="#0f231e" stroke="#10b981" stroke-opacity="0.5"/>
+  <circle cx="835" cy="22" r="4" fill="#10b981" class="pulse"/>
+  <text x="846" y="26" class="sans" font-size="11.5" font-weight="700" fill="#6ee7b7">TermLink ON</text>
+
+  <!-- Left Pane: Browser AI Chat -->
+  <text x="26" y="72" class="sans" font-size="11" font-weight="700" fill="#8b949e" letter-spacing="0.06em">BROWSER AI CHAT (ZERO API KEYS)</text>
+
+  <!-- User Bubble -->
+  <rect x="24" y="84" width="538" height="42" rx="10" fill="#151d2b" stroke="#243145"/>
+  <text x="40" y="110" class="sans" font-size="13" fill="#e6edf3">Fix the failing auth test in this repo and verify all tests pass.</text>
+
+  <!-- Step 1: AI emits termlink:run -->
+  <g class="s1">
+    <rect x="24" y="138" width="538" height="86" rx="10" fill="#0c1118" stroke="#10b981" stroke-opacity="0.45"/>
+    <rect x="25" y="139" width="536" height="28" rx="9" fill="#131b26"/>
+    <rect x="35" y="145" width="16" height="16" rx="4" fill="url(#logoGrad)"/>
+    <text x="38" y="156" class="mono" font-size="9" font-weight="800" fill="#04130e">&gt;_</text>
+    <text x="59" y="157" class="mono" font-size="11.5" fill="#6ee7b7">termlink:run</text>
+    <rect x="488" y="144" width="62" height="18" rx="5" fill="#10b981"/>
+    <text x="502" y="156.5" class="sans" font-size="10.5" font-weight="700" fill="#03140e">▶ Run</text>
+    <text x="38" y="189" class="mono" font-size="12.5" fill="#e6edf3">npm test</text>
+    <text x="38" y="210" class="mono" font-size="11" fill="#fca5a5">FAIL tests/auth.test.ts — Expected 401, received 200</text>
+  </g>
+
+  <!-- Step 3: AI emits termlink:patch -->
+  <g class="s3">
+    <rect x="24" y="236" width="538" height="150" rx="10" fill="#0c1118" stroke="#10b981" stroke-opacity="0.5"/>
+    <rect x="25" y="237" width="536" height="28" rx="9" fill="#131b26"/>
+    <rect x="35" y="243" width="16" height="16" rx="4" fill="url(#logoGrad)"/>
+    <text x="38" y="254" class="mono" font-size="9" font-weight="800" fill="#04130e">&gt;_</text>
+    <text x="59" y="255" class="mono" font-size="11.5" fill="#6ee7b7">termlink:patch · src/auth.ts</text>
+    <rect x="476" y="242" width="74" height="18" rx="5" fill="#10b981"/>
+    <text x="487" y="254.5" class="sans" font-size="10.5" font-weight="700" fill="#03140e">✓ Patched</text>
+    <rect x="34" y="274" width="518" height="22" rx="4" fill="#ef4444" fill-opacity="0.16"/>
+    <text x="42" y="289" class="mono" font-size="12" fill="#fca5a5">- if (!token) return next();</text>
+    <rect x="34" y="300" width="518" height="22" rx="4" fill="#10b981" fill-opacity="0.16"/>
+    <text x="42" y="315" class="mono" font-size="12" fill="#6ee7b7">+ if (!token) return res.status(401).json({ error: 'Unauthorized' });</text>
+    <text x="38" y="348" class="mono" font-size="11" fill="#8b949e">Patched src/auth.ts (1 hunk, +1/-1 lines) · Undo checkpoint saved</text>
+    <text x="38" y="369" class="mono" font-size="11" fill="#93c5fd">[TermLink | patch src/auth.ts | status: success | 4ms]</text>
+  </g>
+
+  <!-- Step 5: Final Verified Pass -->
+  <g class="s5">
+    <rect x="24" y="398" width="538" height="96" rx="10" fill="#0c1a15" stroke="#10b981" stroke-opacity="0.6"/>
+    <text x="40" y="424" class="mono" font-size="12" fill="#6ee7b7">✓ tests/auth.test.ts (12 passed) — 184ms</text>
+    <text x="40" y="450" class="sans" font-size="13" fill="#e6edf3">Fixed the missing 401 guard in src/auth.ts and verified all 12 tests pass.</text>
+    <text x="40" y="476" class="mono" font-size="11" fill="#8b949e">Total API cost: $0.00 · Powered by TermLink v0.2.0</text>
+  </g>
+
+  <!-- Divider -->
+  <line x1="582" y1="43" x2="582" y2="520" stroke="#1f2a3a" stroke-width="1.5"/>
+
+  <!-- Right Pane: Chrome Side Panel -->
+  <rect x="583" y="44" width="376" height="475" fill="#0b0f15"/>
+
+  <!-- Side Panel Header -->
+  <rect x="583" y="44" width="376" height="46" fill="#10151d"/>
+  <rect x="598" y="54" width="26" height="26" rx="6" fill="url(#logoGrad)"/>
+  <text x="603" y="71" class="mono" font-size="11.5" font-weight="800" fill="#04130e">&gt;_</text>
+  <text x="633" y="65" class="sans" font-size="13.5" font-weight="700" fill="#e6edf3">TermLink Side Panel</text>
+  <text x="633" y="79" class="mono" font-size="10.5" fill="#6ee7b7">● Connected · 127.0.0.1:4242</text>
+
+  <!-- Session Tabs -->
+  <rect x="583" y="90" width="376" height="28" fill="#10151d"/>
+  <line x1="583" y1="118" x2="959" y2="118" stroke="#1f2a3a"/>
+  <rect x="595" y="94" width="66" height="24" rx="5" fill="#0b0f15" stroke="#232e3f"/>
+  <text x="614" y="110" class="mono" font-size="11" fill="#e6edf3">main</text>
+  <rect x="668" y="94" width="96" height="24" rx="5" fill="#131a24"/>
+  <circle cx="679" cy="106" r="3" fill="#3b82f6" class="pulse"/>
+  <text x="688" y="110" class="mono" font-size="11" fill="#8b949e">dev-server</text>
+  <text x="776" y="110" class="mono" font-size="12" fill="#8b949e">+</text>
+
+  <!-- Workspace + Undo Bar -->
+  <rect x="583" y="119" width="376" height="28" fill="#0d121a"/>
+  <text x="596" y="137" class="mono" font-size="10.5" fill="#8b949e">~/projects/acme-api</text>
+  <rect x="868" y="124" width="78" height="18" rx="4" fill="#f59e0b" fill-opacity="0.16" stroke="#f59e0b" stroke-opacity="0.45"/>
+  <text x="877" y="136.5" class="mono" font-size="10" fill="#fde68a">↩ Undo (1)</text>
+
+  <!-- Mode Switcher -->
+  <rect x="596" y="158" width="350" height="28" rx="7" fill="#10151d" stroke="#232e3f"/>
+  <text x="642" y="176" class="sans" font-size="11" font-weight="600" fill="#8b949e">Ask</text>
+  <rect x="712" y="161" width="116" height="22" rx="5" fill="#1b2636" stroke="#2f3f56"/>
+  <text x="742" y="176" class="sans" font-size="11" font-weight="700" fill="#e6edf3">Safe-Auto</text>
+  <text x="862" y="176" class="sans" font-size="11" font-weight="600" fill="#8b949e">Full-Auto</text>
+
+  <!-- Side Panel Live Stream Cards -->
+  <g class="s2">
+    <rect x="596" y="200" width="350" height="84" rx="8" fill="#10151d" stroke="#232e3f"/>
+    <text x="608" y="220" class="mono" font-size="11.5" fill="#e6edf3">$ npm test</text>
+    <rect x="884" y="207" width="52" height="17" rx="4" fill="#ef4444" fill-opacity="0.18"/>
+    <text x="892" y="219" class="mono" font-size="10" font-weight="700" fill="#fca5a5">EXIT 1</text>
+    <text x="608" y="244" class="mono" font-size="11" fill="#fca5a5">× rejects unauthenticated requests</text>
+    <text x="608" y="264" class="mono" font-size="10.5" fill="#8b949e">Smart-truncated &amp; sent to AI · 412ms</text>
+  </g>
+
+  <g class="s4">
+    <rect x="596" y="296" width="350" height="88" rx="8" fill="#10151d" stroke="#10b981" stroke-opacity="0.4"/>
+    <text x="608" y="316" class="mono" font-size="11.5" fill="#e6edf3">patch src/auth.ts (1h)</text>
+    <rect x="884" y="303" width="52" height="17" rx="4" fill="#10b981" fill-opacity="0.18"/>
+    <text x="892" y="315" class="mono" font-size="10" font-weight="700" fill="#6ee7b7">EXIT 0</text>
+    <text x="608" y="340" class="mono" font-size="11" fill="#6ee7b7">Patched src/auth.ts (+1/-1 lines)</text>
+    <text x="608" y="362" class="mono" font-size="10.5" fill="#8b949e">Checkpoint saved · 4ms</text>
+  </g>
+
+  <g class="s5">
+    <rect x="596" y="396" width="350" height="72" rx="8" fill="#10151d" stroke="#10b981" stroke-opacity="0.5"/>
+    <text x="608" y="416" class="mono" font-size="11.5" fill="#e6edf3">$ npm test</text>
+    <rect x="884" y="403" width="52" height="17" rx="4" fill="#10b981" fill-opacity="0.18"/>
+    <text x="892" y="415" class="mono" font-size="10" font-weight="700" fill="#6ee7b7">EXIT 0</text>
+    <text x="608" y="442" class="mono" font-size="11" fill="#6ee7b7">✓ 12 tests passed (0 failed)</text>
+  </g>
+
+  <!-- Bottom Direct Command Bar -->
+  <rect x="583" y="478" width="376" height="41" fill="#10151d"/>
+  <line x1="583" y1="478" x2="959" y2="478" stroke="#1f2a3a"/>
+  <rect x="596" y="486" width="286" height="25" rx="6" fill="#070a0f" stroke="#232e3f"/>
+  <text x="606" y="502" class="mono" font-size="11" fill="#10b981">$</text>
+  <text x="620" y="502" class="mono" font-size="11" fill="#6e7681">Run local command directly...</text>
+  <rect x="890" y="486" width="56" height="25" rx="6" fill="#10b981"/>
+  <text x="907" y="502" class="sans" font-size="11.5" font-weight="700" fill="#04130e">Run</text>
+</svg>

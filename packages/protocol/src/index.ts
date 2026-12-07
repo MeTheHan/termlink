@@ -1,4 +1,5 @@
 export * from './types.js';
+export * from './patch.js';
 export * from './parser.js';
 export * from './formatter.js';
 export * from './safety.js';

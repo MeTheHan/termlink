@@ -18,7 +18,14 @@ import {
   type TermLinkAction
 } from '@termlink/protocol';
 import { renderDashboardHtml } from './dashboard-html.js';
-import { collectContextSnapshot, executeReadAction, executeWriteAction } from './file-ops.js';
+import {
+  collectContextSnapshot,
+  executePatchAction,
+  executeReadAction,
+  executeWriteAction,
+  restoreFileCheckpoint,
+  type FileCheckpoint
+} from './file-ops.js';
 import { detectDefaultShell, runManagedCommand, type RunningProcessHandle } from './shell-engine.js';
 
 export interface TermLinkServerOptions {
@@ -81,6 +88,7 @@ export class TermLinkServer {
   private pending = new Map<string, PendingRecord>();
   private runningProcesses = new Map<string, RunningProcessHandle>();
   private history: ExecutionResult[] = [];
+  private undoStack: FileCheckpoint[] = [];
 
   private readonly token: string;
   private readonly workspaceRoot: string;
@@ -173,6 +181,7 @@ export class TermLinkServer {
   }
 
   getHostInfo(): HostInfo {
+    const latestUndo = this.undoStack[this.undoStack.length - 1];
     return {
       version: PROTOCOL_VERSION,
       platform: process.platform,
@@ -182,7 +191,9 @@ export class TermLinkServer {
       allowOutsideCwd: this.allowOutsideCwd,
       mode: this.mode,
       hostname: os.hostname(),
-      port: this.boundPort
+      port: this.boundPort,
+      undoCount: this.undoStack.length,
+      lastUndoSummary: latestUndo ? `${latestUndo.actionKind} ${latestUndo.path}` : null
     };
   }
 
@@ -323,12 +334,49 @@ export class TermLinkServer {
         return;
       }
 
+      case 'session:delete': {
+        if (msg.sessionId === 'default') return;
+        const session = this.sessions.get(msg.sessionId);
+        if (session) {
+          if (session.runningRequestId) {
+            this.runningProcesses.get(session.runningRequestId)?.kill();
+          }
+          this.sessions.delete(msg.sessionId);
+          this.broadcastState();
+        }
+        return;
+      }
+
       case 'session:reset': {
         const session = this.sessions.get(msg.sessionId);
         if (session) {
           session.cwd = this.workspaceRoot;
           this.broadcastState();
         }
+        return;
+      }
+
+      case 'undo:last': {
+        const cp = this.undoStack.pop();
+        if (!cp) {
+          this.sendTo(ws, {
+            type: 'undo:result',
+            outcome: { ok: false, message: 'Nothing to undo.', undoCount: 0 }
+          });
+          return;
+        }
+        const restored = restoreFileCheckpoint(cp);
+        this.log(`Undo: ${restored.message}`);
+        this.broadcastState();
+        this.broadcast({
+          type: 'undo:result',
+          outcome: {
+            ok: restored.ok,
+            message: restored.message,
+            restoredPath: cp.path,
+            undoCount: this.undoStack.length
+          }
+        });
         return;
       }
 
@@ -443,11 +491,20 @@ export class TermLinkServer {
 
     this.log(`Executing: ${this.summarizeAction(request.action)}`);
 
-    if (request.action.kind === 'read' || request.action.kind === 'write') {
+    if (request.action.kind === 'read' || request.action.kind === 'write' || request.action.kind === 'patch') {
       const outcome =
         request.action.kind === 'read'
           ? executeReadAction(request.action, session.cwd, this.workspaceRoot, this.allowOutsideCwd)
-          : executeWriteAction(request.action, session.cwd, this.workspaceRoot, this.allowOutsideCwd);
+          : request.action.kind === 'patch'
+            ? executePatchAction(request.action, session.cwd, this.workspaceRoot, this.allowOutsideCwd)
+            : executeWriteAction(request.action, session.cwd, this.workspaceRoot, this.allowOutsideCwd);
+
+      if (outcome.status === 'success' && outcome.checkpoint) {
+        this.undoStack.push(outcome.checkpoint);
+        if (this.undoStack.length > 50) {
+          this.undoStack.shift();
+        }
+      }
 
       session.runningRequestId = null;
 
@@ -552,6 +609,7 @@ export class TermLinkServer {
       return `$ ${singleLine.length > 90 ? singleLine.slice(0, 87) + '...' : singleLine}`;
     }
     if (action.kind === 'read') return `read ${action.path}`;
+    if (action.kind === 'patch') return `patch ${action.path} (${action.hunks.length} hunks)`;
     return `write ${action.path}`;
   }
 

@@ -25,6 +25,18 @@ npm test
 ```
 ````
 
+### `termlink:patch` — Surgically edit an existing file (atomic `SEARCH/REPLACE` hunks)
+````markdown
+```termlink:patch
+# termlink:patch path="src/auth.ts"
+<<<<<<< SEARCH
+if (!token) return next();
+=======
+if (!token) return res.status(401).json({ error: 'Unauthorized' });
+>>>>>>> REPLACE
+```
+````
+
 ### `termlink:write` — Create or overwrite a local file
 ````markdown
 ```termlink:write

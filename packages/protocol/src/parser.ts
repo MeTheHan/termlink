@@ -1,3 +1,4 @@
+import { parsePatchHunks } from './patch.js';
 import type { ParsedBlock, TermLinkAction } from './types.js';
 
 const SHELL_LANGUAGES = new Set([
@@ -110,17 +111,17 @@ export function parseCodeBlock(
   if (!trimmedBody) return null;
 
   // 1. Check explicit TermLink protocol headers
-  // Examples: "termlink", "termlink:run", "termlink:read", "termlink:write path=\"foo.ts\""
-  const protoMatch = cleanHeader.match(/^termlink(?::(run|read|write))?(?:\s+(.*))?$/i);
+  // Examples: "termlink", "termlink:run", "termlink:read", "termlink:write path=\"foo.ts\"", "termlink:patch path=\"foo.ts\""
+  const protoMatch = cleanHeader.match(/^termlink(?::(run|read|write|patch))?(?:\s+(.*))?$/i);
   if (protoMatch) {
-    const subKind = (protoMatch[1] ?? 'run').toLowerCase() as 'run' | 'read' | 'write';
+    const subKind = (protoMatch[1] ?? 'run').toLowerCase() as 'run' | 'read' | 'write' | 'patch';
     let restHeader = (protoMatch[2] ?? '').trim();
     let effectiveBody = normalizedBody;
 
     // Strip optional redundant inline directive on line 1 (used for UIs that hide custom fence tags)
     const bodyLines = normalizedBody.split('\n');
     const line0 = (bodyLines[0] ?? '').trim();
-    const redundantDirective = line0.match(/^#\s*termlink:(run|read|write)(?:\s+(.*))?$/i);
+    const redundantDirective = line0.match(/^#\s*termlink:(run|read|write|patch)(?:\s+(.*))?$/i);
     if (redundantDirective && (redundantDirective[1] ?? '').toLowerCase() === subKind) {
       if (!restHeader && redundantDirective[2]) {
         restHeader = redundantDirective[2].trim();
@@ -196,13 +197,47 @@ export function parseCodeBlock(
         rawHeader: cleanHeader
       };
     }
+
+    if (subKind === 'patch') {
+      let targetPath = parsePathAndRange(restHeader)?.path;
+      let patchBody = effectiveBody;
+
+      if (!targetPath) {
+        const lines = effectiveBody.split('\n');
+        const firstLine = (lines[0] ?? '').trim();
+        const firstLineMatch = firstLine.match(
+          /^(?:\/\/\s*|#\s*|<!--\s*)?(?:termlink-)?path\s*[:=]\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))(?:\s*-->)?$/i
+        );
+        if (firstLineMatch) {
+          targetPath = (firstLineMatch[1] ?? firstLineMatch[2] ?? firstLineMatch[3] ?? '').trim();
+          patchBody = lines.slice(1).join('\n');
+        }
+      }
+
+      const hunks = parsePatchHunks(patchBody);
+      if (!targetPath || hunks.length === 0) return null;
+
+      const action: TermLinkAction = {
+        kind: 'patch',
+        path: targetPath,
+        hunks,
+        rawPatch: patchBody.trim()
+      };
+      return {
+        blockId: computeBlockId(cleanHeader, `${targetPath}\0${patchBody.trim()}`, ordinal),
+        action,
+        isProtocolBlock: true,
+        language: 'termlink:patch',
+        rawHeader: cleanHeader
+      };
+    }
   }
 
   // 2. Fallback: detect inline TermLink header directive inside ANY code block
   // (Useful when a web AI UI completely hides the custom language tag like `termlink:run`!)
   const lines = normalizedBody.split('\n');
   const firstLine = (lines[0] ?? '').trim();
-  const inlineDirective = firstLine.match(/^#\s*termlink:(run|read|write)(?:\s+(.*))?$/i);
+  const inlineDirective = firstLine.match(/^#\s*termlink:(run|read|write|patch)(?:\s+(.*))?$/i);
   if (inlineDirective) {
     const subKind = (inlineDirective[1] ?? 'run').toLowerCase();
     const rest = (inlineDirective[2] ?? '').trim();

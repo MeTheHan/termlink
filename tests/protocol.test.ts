@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyPatchHunks,
   assessActionSafety,
   buildAgentSystemPrompt,
+  buildPatchDiffLines,
   cleanOutputForAI,
   collapseCarriageReturns,
   computeBlockId,
   formatResultForAI,
   parseCodeBlock,
   parseMarkdownBlocks,
+  parsePatchHunks,
   shouldAutoApprove,
   stripAnsi,
   truncateSmart
@@ -177,7 +180,59 @@ describe('@termlink/protocol — safety classifier & modes', () => {
     const prompt = buildAgentSystemPrompt({ platform: 'win32', shell: 'powershell.exe', cwd: 'C:\\repo' });
     expect(prompt).toContain('termlink:run');
     expect(prompt).toContain('termlink:read');
+    expect(prompt).toContain('termlink:patch');
     expect(prompt).toContain('termlink:write');
     expect(prompt).toContain('C:\\repo');
+  });
+});
+
+describe('@termlink/protocol — surgical patch engine', () => {
+  it('parses termlink:patch blocks with multiple SEARCH/REPLACE hunks', () => {
+    const body = [
+      '# termlink:patch path="src/app.ts"',
+      '<<<<<<< SEARCH',
+      'const a = 1;',
+      '=======',
+      'const a = 2;',
+      '>>>>>>> REPLACE',
+      '',
+      '<<<<<<< SEARCH',
+      'const b = 3;',
+      '=======',
+      'const b = 4;',
+      '>>>>>>> REPLACE'
+    ].join('\n');
+
+    const block = parseCodeBlock('', body);
+    expect(block).not.toBeNull();
+    expect(block!.action.kind).toBe('patch');
+    if (block!.action.kind === 'patch') {
+      expect(block!.action.path).toBe('src/app.ts');
+      expect(block!.action.hunks).toHaveLength(2);
+      const diffLines = buildPatchDiffLines(block!.action.hunks);
+      expect(diffLines.some((l) => l.type === 'removed' && l.text.includes('const a = 1;'))).toBe(true);
+      expect(diffLines.some((l) => l.type === 'added' && l.text.includes('const b = 4;'))).toBe(true);
+    }
+  });
+
+  it('applies hunks atomically and refuses partial edits if any hunk fails', () => {
+    const original = 'const x = 1;\nconst y = 2;\n';
+    const okHunks = parsePatchHunks(
+      '<<<<<<< SEARCH\nconst x = 1;\n=======\nconst x = 10;\n>>>>>>> REPLACE'
+    );
+    const okRes = applyPatchHunks(original, okHunks);
+    expect(okRes.ok).toBe(true);
+    if (okRes.ok) {
+      expect(okRes.content).toBe('const x = 10;\nconst y = 2;\n');
+    }
+
+    const badHunks = parsePatchHunks(
+      '<<<<<<< SEARCH\nconst x = 1;\n=======\nconst x = 99;\n>>>>>>> REPLACE\n<<<<<<< SEARCH\nMISSING_LINE\n=======\nNOPE\n>>>>>>> REPLACE'
+    );
+    const badRes = applyPatchHunks(original, badHunks);
+    expect(badRes.ok).toBe(false);
+    if (!badRes.ok) {
+      expect(badRes.failedHunkIndex).toBe(1);
+    }
   });
 });

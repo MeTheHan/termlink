@@ -110,6 +110,73 @@ html, body {
   background: #202a3a;
 }
 
+.session-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px 0 10px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.session-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 7px 7px 0 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.session-tab.active {
+  background: #0c1016;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.session-tab .run-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--blue);
+  box-shadow: 0 0 6px var(--blue);
+}
+
+.session-tab .close-x {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1;
+  padding: 0 2px;
+}
+
+.session-tab .close-x:hover {
+  color: #fca5a5;
+}
+
+.add-tab-btn {
+  border: 1px dashed var(--border);
+  background: transparent;
+  color: var(--muted);
+  border-radius: 6px;
+  padding: 3px 8px;
+  margin-bottom: 4px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.add-tab-btn:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
 .cwd-bar {
   display: flex;
   align-items: center;
@@ -121,6 +188,57 @@ html, body {
   font-family: var(--mono);
   font-size: 11px;
   color: var(--muted);
+}
+
+.cwd-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.undo-btn {
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.undo-btn:hover {
+  background: rgba(245, 158, 11, 0.22);
+}
+
+.diff-preview {
+  margin: 0 0 8px 0;
+  padding: 6px 0;
+  background: #070a0e;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.45;
+  max-height: 200px;
+  overflow: auto;
+}
+
+.diff-line {
+  padding: 1px 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.diff-line.header {
+  color: #93c5fd;
+  background: rgba(59, 130, 246, 0.1);
+}
+
+.diff-line.removed {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.16);
+}
+
+.diff-line.added {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.16);
 }
 
 .cwd-text {

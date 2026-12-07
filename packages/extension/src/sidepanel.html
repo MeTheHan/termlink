@@ -25,9 +25,14 @@
       </div>
     </header>
 
+    <div class="session-tabs" id="sessionTabs"></div>
+
     <div class="cwd-bar" id="cwdBar">
       <span class="cwd-text" id="cwdText">No active workspace</span>
-      <button class="tiny-btn" id="resetCwdBtn" title="Reset session working directory">Reset</button>
+      <div class="cwd-actions">
+        <button class="tiny-btn undo-btn" id="undoBtn" style="display:none" title="Revert last file change">↩ Undo</button>
+        <button class="tiny-btn" id="resetCwdBtn" title="Reset session working directory">Reset</button>
+      </div>
     </div>
 
     <div class="notice" id="noticeBar" style="display:none"></div>

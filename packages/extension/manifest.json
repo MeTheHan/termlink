@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TermLink — Local Terminal Bridge for Browser AIs",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Turn any browser AI (ChatGPT, Claude, Gemini, DeepSeek, Grok) into a local terminal & coding agent — with zero API keys.",
   "permissions": [
     "storage",

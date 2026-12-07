@@ -2,7 +2,7 @@ export type ExecutionMode = 'ask' | 'safe-auto' | 'full-auto';
 
 export type SafetyLevel = 'read-only' | 'mutating' | 'destructive';
 
-export type ActionKind = 'run' | 'read' | 'write';
+export type ActionKind = 'run' | 'read' | 'write' | 'patch';
 
 export interface RunAction {
   kind: 'run';
@@ -23,7 +23,19 @@ export interface WriteAction {
   content: string;
 }
 
-export type TermLinkAction = RunAction | ReadAction | WriteAction;
+export interface PatchHunk {
+  search: string;
+  replace: string;
+}
+
+export interface PatchAction {
+  kind: 'patch';
+  path: string;
+  hunks: PatchHunk[];
+  rawPatch: string;
+}
+
+export type TermLinkAction = RunAction | ReadAction | WriteAction | PatchAction;
 
 export interface ParsedBlock {
   blockId: string;
@@ -52,6 +64,8 @@ export interface HostInfo {
   mode: ExecutionMode;
   hostname: string;
   port: number;
+  undoCount: number;
+  lastUndoSummary: string | null;
 }
 
 export interface ExecutionRequest {
@@ -102,6 +116,13 @@ export interface ContextSnapshot {
   formattedForAI: string;
 }
 
+export interface UndoOutcome {
+  ok: boolean;
+  message: string;
+  restoredPath?: string;
+  undoCount: number;
+}
+
 // Client -> Server WebSocket Messages
 export type ClientMessage =
   | { type: 'auth'; token: string; clientName?: string }
@@ -112,7 +133,9 @@ export type ClientMessage =
   | { type: 'exec:kill'; requestId: string }
   | { type: 'mode:set'; mode: ExecutionMode }
   | { type: 'session:create'; name?: string; cwd?: string }
+  | { type: 'session:delete'; sessionId: string }
   | { type: 'session:reset'; sessionId: string }
+  | { type: 'undo:last' }
   | { type: 'context:collect'; sessionId?: string }
   | { type: 'state:sync' };
 
@@ -126,8 +149,9 @@ export type ServerMessage =
   | { type: 'exec:started'; requestId: string; sessionId: string; blockId?: string; action: TermLinkAction; cwd: string; timestamp: number }
   | { type: 'exec:chunk'; requestId: string; sessionId: string; stream: 'stdout' | 'stderr'; data: string }
   | { type: 'exec:complete'; result: ExecutionResult }
+  | { type: 'undo:result'; outcome: UndoOutcome }
   | { type: 'context:result'; snapshot: ContextSnapshot }
   | { type: 'error'; message: string; requestId?: string };
 
-export const PROTOCOL_VERSION = '0.1.0';
+export const PROTOCOL_VERSION = '0.2.0';
 export const DEFAULT_PORT = 4242;

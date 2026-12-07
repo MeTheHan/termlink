@@ -2,7 +2,13 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import type { ContextSnapshot, ReadAction, WriteAction } from '@termlink/protocol';
+import {
+  applyPatchHunks,
+  type ContextSnapshot,
+  type PatchAction,
+  type ReadAction,
+  type WriteAction
+} from '@termlink/protocol';
 
 const execFileAsync = promisify(execFile);
 
@@ -26,10 +32,20 @@ const IGNORED_DIRS = new Set([
   '.vscode'
 ]);
 
+export interface FileCheckpoint {
+  path: string;
+  resolvedPath: string;
+  existed: boolean;
+  previousContent: string | null;
+  actionKind: 'write' | 'patch';
+  timestamp: number;
+}
+
 export interface FileOpOutcome {
   status: 'success' | 'error';
   output: string;
   durationMs: number;
+  checkpoint?: FileCheckpoint;
 }
 
 /**
@@ -152,6 +168,7 @@ export function executeWriteAction(
 
   try {
     const existed = fs.existsSync(check.resolved);
+    const previousContent = existed ? fs.readFileSync(check.resolved, 'utf8') : null;
     fs.mkdirSync(path.dirname(check.resolved), { recursive: true });
     fs.writeFileSync(check.resolved, action.content, 'utf8');
     const lines = action.content.split('\n').length;
@@ -159,13 +176,94 @@ export function executeWriteAction(
     return {
       status: 'success',
       output: `${existed ? 'Updated' : 'Created'} ${action.path} (${lines} lines, ${bytes} bytes)`,
-      durationMs: Date.now() - start
+      durationMs: Date.now() - start,
+      checkpoint: {
+        path: action.path,
+        resolvedPath: check.resolved,
+        existed,
+        previousContent,
+        actionKind: 'write',
+        timestamp: Date.now()
+      }
     };
   } catch (err) {
     return {
       status: 'error',
       output: `Failed to write ${action.path}: ${err instanceof Error ? err.message : String(err)}`,
       durationMs: Date.now() - start
+    };
+  }
+}
+
+export function executePatchAction(
+  action: PatchAction,
+  sessionCwd: string,
+  workspaceRoot: string,
+  allowOutsideCwd: boolean
+): FileOpOutcome {
+  const start = Date.now();
+  const check = resolveSafePath(action.path, sessionCwd, workspaceRoot, allowOutsideCwd);
+  if (!check.ok) {
+    return { status: 'error', output: check.error, durationMs: Date.now() - start };
+  }
+
+  try {
+    if (!fs.existsSync(check.resolved)) {
+      return {
+        status: 'error',
+        output: `Cannot patch missing file: ${action.path}. Use termlink:write to create new files.`,
+        durationMs: Date.now() - start
+      };
+    }
+
+    const previousContent = fs.readFileSync(check.resolved, 'utf8');
+    const applied = applyPatchHunks(previousContent, action.hunks);
+    if (!applied.ok) {
+      return {
+        status: 'error',
+        output: `Patch failed on ${action.path}: ${applied.error}`,
+        durationMs: Date.now() - start
+      };
+    }
+
+    fs.writeFileSync(check.resolved, applied.content, 'utf8');
+    return {
+      status: 'success',
+      output: `Patched ${action.path} (${applied.appliedHunks} hunk${applied.appliedHunks === 1 ? '' : 's'}, +${applied.addedLines}/-${applied.removedLines} lines)`,
+      durationMs: Date.now() - start,
+      checkpoint: {
+        path: action.path,
+        resolvedPath: check.resolved,
+        existed: true,
+        previousContent,
+        actionKind: 'patch',
+        timestamp: Date.now()
+      }
+    };
+  } catch (err) {
+    return {
+      status: 'error',
+      output: `Failed to patch ${action.path}: ${err instanceof Error ? err.message : String(err)}`,
+      durationMs: Date.now() - start
+    };
+  }
+}
+
+export function restoreFileCheckpoint(cp: FileCheckpoint): { ok: boolean; message: string } {
+  try {
+    if (cp.existed && cp.previousContent !== null) {
+      fs.mkdirSync(path.dirname(cp.resolvedPath), { recursive: true });
+      fs.writeFileSync(cp.resolvedPath, cp.previousContent, 'utf8');
+      return { ok: true, message: `Restored ${cp.path} to previous content.` };
+    }
+    if (fs.existsSync(cp.resolvedPath)) {
+      fs.unlinkSync(cp.resolvedPath);
+    }
+    return { ok: true, message: `Removed newly created file ${cp.path}.` };
+  } catch (err) {
+    return {
+      ok: false,
+      message: `Undo failed for ${cp.path}: ${err instanceof Error ? err.message : String(err)}`
     };
   }
 }

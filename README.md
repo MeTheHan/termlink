@@ -11,6 +11,10 @@
 
 *Use your existing **ChatGPT**, **Claude**, **Gemini**, **DeepSeek**, **Grok**, **Perplexity**, **Qwen**, or **Open WebUI** tab directly against your local shell, git repository, and filesystem.*
 
+<br/>
+
+<img src="docs/assets/demo.svg" alt="TermLink live demo — browser AI debugging, patching, and verifying local code" width="100%" />
+
 </div>
 
 ---
@@ -27,8 +31,10 @@ Existing browser-to-terminal hacks fail in practice because they rely on fragile
 - **Zero Native Compilation:** Pure TypeScript + Node.js (`node-gyp` free). Works out-of-the-box on **Windows (PowerShell/CMD)**, **macOS (zsh/bash)**, and **Linux (bash/sh)**.
 - **Real Stateful Sessions:** Preserves your working directory (`cd`) across commands via a zero-stdout-pollution side channel, streams `stdout`/`stderr` in real time, and reliably kills entire process trees on Stop/Timeout.
 - **Smart Output Engine:** Keeps full terminal output for humans in the Chrome Side Panel while automatically stripping ANSI escape codes, collapsing `\r` progress bars, and applying **Head + Tail smart truncation** for the AI (preserving headers and stack traces while saving tokens).
-- **Cross-Platform File Primitives:** Beyond shell execution (`termlink:run`), TermLink gives any browser AI clean `termlink:read` and `termlink:write` primitives — no more broken PowerShell/bash quoting when writing multi-line files.
-- **Hardened Local Security:** Strictly bound to `127.0.0.1`, protected by a cryptographic pairing token (`crypto.timingSafeEqual`) and strict WebSocket `Origin` validation to block Cross-Site WebSocket Hijacking (CSWSH).
+- **Cross-Platform File Primitives & Surgical Patching:** Beyond shell execution (`termlink:run`), TermLink gives any browser AI clean `termlink:read`, `termlink:write`, and atomic **`termlink:patch`** (`SEARCH/REPLACE` hunks with colored red/green diff preview before approval).
+- **1-Click Undo Checkpoints:** Every file write or patch automatically records a rollback checkpoint — click **`↩ Undo`** in the Side Panel to revert the last change instantly.
+- **Multi-Tab Terminal Sessions:** Open multiple terminal tabs right inside the Chrome Side Panel (keep `npm run dev` running in one tab while your AI debugs in another).
+- **Hardened Local Security:** Strictly bound to `127.0.0.1`, protected by a cryptographic pairing token (`crypto.timingSafeEqual`) and strict WebSocket `Origin` validation to block Cross-Site WebSocket Hijacking (CSWSH). See [SECURITY.md](SECURITY.md).
 
 ---
 

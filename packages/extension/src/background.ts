@@ -264,6 +264,15 @@ function connect(): void {
         return;
       }
 
+      case 'undo:result': {
+        broadcastEvent({
+          type: 'EXT_UNDO_RESULT',
+          ok: msg.outcome.ok,
+          message: msg.outcome.message
+        });
+        return;
+      }
+
       case 'context:result': {
         broadcastEvent({ type: 'EXT_CONTEXT_RESULT', formatted: msg.snapshot.formattedForAI });
         return;
@@ -371,8 +380,26 @@ chrome.runtime.onMessage.addListener((message: ExtRequestMessage, _sender, sendR
       return false;
     }
 
+    case 'EXT_SESSION_CREATE': {
+      const ok = sendWs({ type: 'session:create', name: message.name });
+      sendResponse({ ok });
+      return false;
+    }
+
+    case 'EXT_SESSION_DELETE': {
+      const ok = sendWs({ type: 'session:delete', sessionId: message.sessionId });
+      sendResponse({ ok });
+      return false;
+    }
+
     case 'EXT_SESSION_RESET': {
       const ok = sendWs({ type: 'session:reset', sessionId: message.sessionId });
+      sendResponse({ ok });
+      return false;
+    }
+
+    case 'EXT_UNDO_LAST': {
+      const ok = sendWs({ type: 'undo:last' });
       sendResponse({ ok });
       return false;
     }

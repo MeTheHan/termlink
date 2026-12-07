@@ -59,7 +59,10 @@ export type ExtRequestMessage =
   | { type: 'EXT_EXEC_REJECT'; requestId: string; reason?: string }
   | { type: 'EXT_EXEC_KILL'; requestId: string }
   | { type: 'EXT_MODE_SET'; mode: ExecutionMode }
+  | { type: 'EXT_SESSION_CREATE'; name?: string }
+  | { type: 'EXT_SESSION_DELETE'; sessionId: string }
   | { type: 'EXT_SESSION_RESET'; sessionId: string }
+  | { type: 'EXT_UNDO_LAST' }
   | { type: 'EXT_COLLECT_CONTEXT'; sessionId?: string }
   | { type: 'EXT_INJECT_TO_ACTIVE_TAB'; text: string; autoSubmit?: boolean };
 
@@ -67,6 +70,7 @@ export type ExtEventMessage =
   | { type: 'EXT_SNAPSHOT_UPDATED'; snapshot: BridgeSnapshot }
   | { type: 'EXT_EXEC_CHUNK'; requestId: string; blockId?: string; data: string }
   | { type: 'EXT_EXEC_COMPLETE'; result: ExecutionResult }
+  | { type: 'EXT_UNDO_RESULT'; ok: boolean; message: string }
   | { type: 'EXT_CONTEXT_RESULT'; formatted: string };
 
 // Background -> Content script tab messages

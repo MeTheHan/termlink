@@ -275,4 +275,50 @@ describe('TermLinkServer — end-to-end bridge integration', () => {
 
     client.ws.close();
   });
+
+  it('applies surgical patches atomically, supports 1-click undo checkpoints, and manages multiple sessions', async () => {
+    const targetFile = path.join(tmpDir, 'app.ts');
+    fs.writeFileSync(targetFile, 'export const port = 3000;\nexport const debug = false;\n', 'utf8');
+
+    const client = createWsHelper(`ws://127.0.0.1:${port}`);
+    await client.openPromise;
+    client.send({ type: 'auth', token: TOKEN });
+    await client.waitForType('auth:ok');
+
+    // 1. Patch existing file
+    client.send({
+      type: 'exec:request',
+      payload: {
+        requestId: 'p1',
+        sessionId: 'default',
+        action: {
+          kind: 'patch',
+          path: 'app.ts',
+          hunks: [{ search: 'export const port = 3000;', replace: 'export const port = 8080;' }],
+          rawPatch: ''
+        }
+      }
+    });
+    const pRes = await client.waitForType('exec:complete');
+    expect(pRes.result.status).toBe('success');
+    expect(fs.readFileSync(targetFile, 'utf8')).toContain('port = 8080');
+
+    // 2. Undo the patch -> original content restored!
+    client.send({ type: 'undo:last' });
+    const undoRes = await client.waitForType('undo:result');
+    expect(undoRes.outcome.ok).toBe(true);
+    expect(fs.readFileSync(targetFile, 'utf8')).toContain('port = 3000');
+
+    // 3. Create & delete a second terminal session tab
+    client.send({ type: 'session:create', name: 'dev-server' });
+    const createdState = await client.waitForType('state:update');
+    const devSess = createdState.sessions.find((s) => s.name === 'dev-server');
+    expect(devSess).toBeDefined();
+
+    client.send({ type: 'session:delete', sessionId: devSess!.id });
+    const deletedState = await client.waitForType('state:update');
+    expect(deletedState.sessions.some((s) => s.id === devSess!.id)).toBe(false);
+
+    client.ws.close();
+  });
 });

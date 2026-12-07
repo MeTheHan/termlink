@@ -1,6 +1,7 @@
 import {
   buildAgentSystemPrompt,
   buildAgentSystemPromptFromHost,
+  buildPatchDiffLines,
   stripAnsi,
   type ExecutionMode,
   type TermLinkAction
@@ -8,6 +9,7 @@ import {
 import type { BridgeSnapshot, ExtEventMessage } from './shared.js';
 
 let snapshot: BridgeSnapshot | null = null;
+let activeSessionId = 'default';
 let settingsOpen = false;
 let noticeTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -35,7 +37,75 @@ function showNotice(message: string, isSuccess = false, durationMs = 3500): void
 function summarizeAction(action: TermLinkAction): string {
   if (action.kind === 'run') return `$ ${action.command.replace(/\s+/g, ' ').trim()}`;
   if (action.kind === 'read') return `read ${action.path}`;
+  if (action.kind === 'patch') return `patch ${action.path} (${action.hunks.length}h)`;
   return `write ${action.path}`;
+}
+
+function getActiveSession() {
+  const sessions = snapshot?.sessions ?? [];
+  const found = sessions.find((s) => s.id === activeSessionId);
+  if (found) return found;
+  if (sessions[0]) {
+    activeSessionId = sessions[0].id;
+    return sessions[0];
+  }
+  return undefined;
+}
+
+function renderSessionTabs(): void {
+  const bar = $<HTMLDivElement>('sessionTabs');
+  const sessions = snapshot?.sessions ?? [];
+  if (!snapshot?.connected || sessions.length === 0) {
+    bar.style.display = 'none';
+    bar.innerHTML = '';
+    return;
+  }
+
+  bar.style.display = 'flex';
+  bar.innerHTML = '';
+
+  for (const sess of sessions) {
+    const tab = document.createElement('button');
+    tab.className = `session-tab${sess.id === activeSessionId ? ' active' : ''}`;
+    tab.onclick = () => {
+      activeSessionId = sess.id;
+      render();
+    };
+
+    if (sess.runningRequestId) {
+      const dot = document.createElement('span');
+      dot.className = 'run-dot';
+      tab.appendChild(dot);
+    }
+
+    const label = document.createElement('span');
+    label.textContent = sess.name;
+    tab.appendChild(label);
+
+    if (sess.id !== 'default') {
+      const close = document.createElement('span');
+      close.className = 'close-x';
+      close.textContent = '×';
+      close.title = 'Close terminal session';
+      close.onclick = (ev) => {
+        ev.stopPropagation();
+        chrome.runtime.sendMessage({ type: 'EXT_SESSION_DELETE', sessionId: sess.id });
+        if (activeSessionId === sess.id) activeSessionId = 'default';
+      };
+      tab.appendChild(close);
+    }
+
+    bar.appendChild(tab);
+  }
+
+  const addBtn = document.createElement('button');
+  addBtn.className = 'add-tab-btn';
+  addBtn.textContent = '+';
+  addBtn.title = 'New terminal session tab';
+  addBtn.onclick = () => {
+    chrome.runtime.sendMessage({ type: 'EXT_SESSION_CREATE' });
+  };
+  bar.appendChild(addBtn);
 }
 
 function render(): void {
@@ -54,10 +124,24 @@ function render(): void {
     statusText.textContent = 'Disconnected';
   }
 
-  const activeSession = snapshot.sessions[0];
+  renderSessionTabs();
+
+  const activeSession = getActiveSession();
   $<HTMLSpanElement>('cwdText').textContent = activeSession
     ? activeSession.cwd
     : snapshot.lastError || 'Start `npx termlink` to connect';
+
+  const undoBtn = $<HTMLButtonElement>('undoBtn');
+  const undoCount = snapshot.host?.undoCount ?? 0;
+  if (snapshot.connected && undoCount > 0) {
+    undoBtn.style.display = 'inline-block';
+    undoBtn.textContent = `↩ Undo (${undoCount})`;
+    undoBtn.title = snapshot.host?.lastUndoSummary
+      ? `Revert last: ${snapshot.host.lastUndoSummary}`
+      : 'Revert last file change';
+  } else {
+    undoBtn.style.display = 'none';
+  }
 
   $<HTMLSpanElement>('hostMeta').textContent = snapshot.host
     ? `${snapshot.host.platform} · ${snapshot.host.shell}`
@@ -119,15 +203,31 @@ function renderPending(): void {
     const body = document.createElement('div');
     body.className = 'card-body';
 
-    const textarea = document.createElement('textarea');
-    textarea.className = 'edit-box';
-    textarea.value =
-      item.action.kind === 'run'
-        ? item.action.command
-        : item.action.kind === 'read'
-          ? item.action.path
-          : `${item.action.path}\n---\n${item.action.content}`;
-    textarea.readOnly = item.action.kind !== 'run';
+    let textarea: HTMLTextAreaElement | null = null;
+
+    if (item.action.kind === 'patch') {
+      const diffBox = document.createElement('div');
+      diffBox.className = 'diff-preview';
+      const diffLines = buildPatchDiffLines(item.action.hunks);
+      for (const dl of diffLines) {
+        const lineEl = document.createElement('div');
+        lineEl.className = `diff-line ${dl.type}`;
+        lineEl.textContent = dl.text;
+        diffBox.appendChild(lineEl);
+      }
+      body.appendChild(diffBox);
+    } else {
+      textarea = document.createElement('textarea');
+      textarea.className = 'edit-box';
+      textarea.value =
+        item.action.kind === 'run'
+          ? item.action.command
+          : item.action.kind === 'read'
+            ? item.action.path
+            : `${item.action.path}\n---\n${item.action.content}`;
+      textarea.readOnly = item.action.kind !== 'run';
+      body.appendChild(textarea);
+    }
 
     const reason = document.createElement('div');
     reason.style.cssText = 'font-size:11px;color:#8b949e;margin-bottom:8px;';
@@ -149,10 +249,10 @@ function renderPending(): void {
 
     const approveBtn = document.createElement('button');
     approveBtn.className = 'btn primary sm';
-    approveBtn.textContent = 'Approve & Run';
+    approveBtn.textContent = item.action.kind === 'patch' ? 'Apply Patch' : 'Approve & Run';
     approveBtn.onclick = () => {
       const editedAction: TermLinkAction | undefined =
-        item.action.kind === 'run' && textarea.value.trim() !== item.action.command.trim()
+        item.action.kind === 'run' && textarea && textarea.value.trim() !== item.action.command.trim()
           ? { ...item.action, command: textarea.value }
           : undefined;
       chrome.runtime.sendMessage({
@@ -163,7 +263,7 @@ function renderPending(): void {
     };
 
     btnRow.append(rejectBtn, approveBtn);
-    body.append(textarea, reason, btnRow);
+    body.append(reason, btnRow);
     card.append(head, body);
     list.appendChild(card);
   }
@@ -309,12 +409,16 @@ $<HTMLButtonElement>('injectPromptBtn').onclick = () => {
 };
 
 $<HTMLButtonElement>('attachContextBtn').onclick = () => {
-  const sessionId = snapshot?.sessions[0]?.id ?? 'default';
+  const sessionId = getActiveSession()?.id ?? 'default';
   chrome.runtime.sendMessage({ type: 'EXT_COLLECT_CONTEXT', sessionId });
 };
 
+$<HTMLButtonElement>('undoBtn').onclick = () => {
+  chrome.runtime.sendMessage({ type: 'EXT_UNDO_LAST' });
+};
+
 $<HTMLButtonElement>('resetCwdBtn').onclick = () => {
-  const sessionId = snapshot?.sessions[0]?.id ?? 'default';
+  const sessionId = getActiveSession()?.id ?? 'default';
   chrome.runtime.sendMessage({ type: 'EXT_SESSION_RESET', sessionId });
 };
 
@@ -337,7 +441,7 @@ $<HTMLFormElement>('cmdForm').onsubmit = (ev) => {
     type: 'EXT_EXEC_REQUEST',
     payload: {
       requestId: `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      sessionId: snapshot.sessions[0]?.id ?? 'default',
+      sessionId: getActiveSession()?.id ?? 'default',
       action: { kind: 'run', command: cmd }
     }
   });
@@ -347,6 +451,8 @@ chrome.runtime.onMessage.addListener((msg: ExtEventMessage) => {
   if (msg.type === 'EXT_SNAPSHOT_UPDATED') {
     snapshot = msg.snapshot;
     render();
+  } else if (msg.type === 'EXT_UNDO_RESULT') {
+    showNotice(msg.message, msg.ok, 2800);
   } else if (msg.type === 'EXT_EXEC_CHUNK') {
     const pre = document.querySelector<HTMLPreElement>(`pre[data-run-id="${msg.requestId}"]`);
     if (pre) {

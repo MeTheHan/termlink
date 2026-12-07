@@ -117,7 +117,9 @@ export function formatResultForAI(
       ? `run`
       : result.action.kind === 'read'
         ? `read ${result.action.path}`
-        : `write ${result.action.path}`;
+        : result.action.kind === 'patch'
+          ? `patch ${result.action.path}`
+          : `write ${result.action.path}`;
 
   const exitLabel =
     result.action.kind === 'run'

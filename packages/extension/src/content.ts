@@ -101,6 +101,9 @@ function getActionLabel(parsed: ParsedBlock): { badge: string; button: string } 
   if (action.kind === 'write') {
     return { badge: `write · ${action.path}`, button: 'Write' };
   }
+  if (action.kind === 'patch') {
+    return { badge: `patch · ${action.path}`, button: 'Patch' };
+  }
   return {
     badge: parsed.isProtocolBlock ? 'termlink:run' : parsed.language || 'shell',
     button: 'Run'

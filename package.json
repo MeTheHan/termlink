@@ -1,7 +1,7 @@
 {
   "name": "termlink-monorepo",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Turn any browser AI (ChatGPT, Claude, Gemini, DeepSeek, Grok) into a full-powered local terminal & coding agent — with zero API keys.",
   "workspaces": [
     "packages/*"

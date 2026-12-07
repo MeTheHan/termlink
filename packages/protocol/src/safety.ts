@@ -135,6 +135,13 @@ export function assessActionSafety(action: TermLinkAction): SafetyAssessment {
     return { level: 'mutating', reason: `Write file: ${action.path}` };
   }
 
+  if (action.kind === 'patch') {
+    return {
+      level: 'mutating',
+      reason: `Patch file: ${action.path} (${action.hunks.length} hunk${action.hunks.length === 1 ? '' : 's'})`
+    };
+  }
+
   const cmd = action.command.trim();
   if (!cmd) {
     return { level: 'read-only', reason: 'Empty command' };

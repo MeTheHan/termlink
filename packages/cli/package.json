@@ -1,6 +1,6 @@
 {
   "name": "termlink",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Turn any browser AI (ChatGPT, Claude, Gemini, DeepSeek, Grok) into a full-powered local terminal & coding agent — with zero API keys.",
   "type": "module",
   "bin": {
@@ -23,7 +23,7 @@
     "coding-agent"
   ],
   "dependencies": {
-    "@termlink/protocol": "0.1.0",
+    "@termlink/protocol": "0.2.0",
     "ws": "^8.18.1"
   },
   "scripts": {
