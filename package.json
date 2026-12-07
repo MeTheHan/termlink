@@ -10,7 +10,7 @@
     "build": "npm run build --workspace=@termlink/protocol && npm run build --workspace=termlink && npm run build --workspace=@termlink/extension",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "npm run typecheck --workspace=@termlink/protocol && npm run typecheck --workspace=termlink && npm run typecheck --workspace=@termlink/extension",
+    "typecheck": "npm run build --workspace=@termlink/protocol && npm run typecheck --workspace=termlink && npm run typecheck --workspace=@termlink/extension",
     "dev:cli": "npm run dev --workspace=termlink",
     "package:ext": "node scripts/package-extension.mjs"
   },
