@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+*.log
+*.zip
+.DS_Store
+Thumbs.db
+.env
+.env.*
+packages/extension/dist/
+packages/cli/dist/
+packages/protocol/dist/

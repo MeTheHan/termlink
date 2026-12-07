@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TermLink Side Panel</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">&gt;_</div>
+        <div>
+          <div class="title">TermLink</div>
+          <div class="sub" id="statusLine">
+            <span class="dot" id="statusDot"></span>
+            <span id="statusText">Disconnected</span>
+          </div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button class="icon-btn" id="openConsoleBtn" title="Open Local Console">↗</button>
+        <button class="icon-btn" id="settingsToggleBtn" title="Settings">⚙</button>
+      </div>
+    </header>
+
+    <div class="cwd-bar" id="cwdBar">
+      <span class="cwd-text" id="cwdText">No active workspace</span>
+      <button class="tiny-btn" id="resetCwdBtn" title="Reset session working directory">Reset</button>
+    </div>
+
+    <div class="notice" id="noticeBar" style="display:none"></div>
+
+    <!-- Settings Panel -->
+    <section class="panel settings-panel" id="settingsPanel" style="display:none">
+      <div class="panel-title">Connection &amp; Agent Settings</div>
+      <label class="field">
+        <span>Local Port (127.0.0.1)</span>
+        <input id="portInput" type="number" min="1" max="65535" value="4242" />
+      </label>
+      <label class="field">
+        <span>Pairing Token</span>
+        <input id="tokenInput" type="password" placeholder="tl_..." />
+      </label>
+      <label class="toggle-row">
+        <span>Auto-trigger <code>termlink:*</code> agent blocks</span>
+        <input id="autoRunToggle" type="checkbox" />
+      </label>
+      <label class="toggle-row">
+        <span>Auto-send output back to AI chat</span>
+        <input id="autoSendToggle" type="checkbox" />
+      </label>
+      <label class="field">
+        <span>Max autonomous steps (circuit breaker)</span>
+        <input id="maxStepsInput" type="number" min="1" max="100" value="15" />
+      </label>
+      <div class="btn-row">
+        <button class="btn primary" id="saveSettingsBtn">Save &amp; Connect</button>
+        <button class="btn" id="copyPromptBtn">Copy Agent Prompt</button>
+      </div>
+    </section>
+
+    <!-- Main Panel -->
+    <main class="main" id="mainPanel">
+      <!-- Quick AI Actions -->
+      <div class="quick-actions">
+        <button class="btn primary" id="injectPromptBtn">✨ Inject Agent Prompt</button>
+        <button class="btn" id="attachContextBtn">📎 Attach Context</button>
+      </div>
+
+      <!-- Mode Switcher -->
+      <div class="mode-wrap">
+        <div class="segmented" id="modeControl">
+          <button data-mode="ask">Ask</button>
+          <button data-mode="safe-auto">Safe-Auto</button>
+          <button data-mode="full-auto">Full-Auto</button>
+        </div>
+        <div class="mode-hint" id="modeHint">Every command waits for your approval.</div>
+      </div>
+
+      <!-- Pending Approvals -->
+      <section class="section" id="pendingSection" style="display:none">
+        <div class="section-head">
+          <span>Pending Approvals</span>
+          <span class="count-pill" id="pendingCount">0</span>
+        </div>
+        <div class="list" id="pendingList"></div>
+      </section>
+
+      <!-- Live Terminal & History -->
+      <section class="section feed-section">
+        <div class="section-head">
+          <span>Terminal Activity</span>
+          <span class="muted" id="hostMeta"></span>
+        </div>
+        <div class="list" id="runsList">
+          <div class="empty">
+            Run <code>npx termlink</code> in your project folder, open the 1-click pairing link, and click <strong>Inject Agent Prompt</strong> on ChatGPT, Claude, Gemini, or DeepSeek.
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Direct Local Command Bar -->
+    <form class="cmd-bar" id="cmdForm">
+      <span class="prompt-char">$</span>
+      <input id="cmdInput" type="text" placeholder="Run local command directly..." autocomplete="off" />
+      <button class="btn primary" type="submit">Run</button>
+    </form>
+  </div>
+  <script src="sidepanel.js"></script>
+</body>
+</html>
