@@ -64,6 +64,7 @@ export interface HostInfo {
   mode: ExecutionMode;
   hostname: string;
   port: number;
+  redactSecrets: boolean;
   undoCount: number;
   lastUndoSummary: string | null;
 }
@@ -105,6 +106,7 @@ export interface ExecutionResult {
   cwd: string;
   durationMs: number;
   truncated: boolean;
+  redactedCount?: number;
   timestamp: number;
 }
 
@@ -153,5 +155,5 @@ export type ServerMessage =
   | { type: 'context:result'; snapshot: ContextSnapshot }
   | { type: 'error'; message: string; requestId?: string };
 
-export const PROTOCOL_VERSION = '0.2.0';
+export const PROTOCOL_VERSION = '0.3.0';
 export const DEFAULT_PORT = 4242;

@@ -1,13 +1,16 @@
 {
-  "name": "termlink",
-  "version": "0.2.0",
+  "name": "termlink-ai",
+  "version": "0.3.0",
   "description": "Turn any browser AI (ChatGPT, Claude, Gemini, DeepSeek, Grok) into a full-powered local terminal & coding agent — with zero API keys.",
   "type": "module",
   "bin": {
-    "termlink": "./dist/cli.js"
+    "termlink-ai": "dist/cli.js",
+    "termlink": "dist/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
   "keywords": [
     "ai",
@@ -16,15 +19,18 @@
     "claude",
     "gemini",
     "deepseek",
+    "grok",
     "agent",
     "browser",
     "cli",
-    "mcp",
-    "coding-agent"
+    "coding-agent",
+    "local-bridge"
   ],
   "dependencies": {
-    "@termlink/protocol": "0.2.0",
     "ws": "^8.18.1"
+  },
+  "devDependencies": {
+    "@termlink/protocol": "0.3.0"
   },
   "scripts": {
     "build": "node build.mjs",
@@ -35,8 +41,12 @@
     "node": ">=18.0.0"
   },
   "license": "MIT",
+  "homepage": "https://github.com/MeTheHan/termlink#readme",
+  "bugs": {
+    "url": "https://github.com/MeTheHan/termlink/issues"
+  },
   "repository": {
     "type": "git",
-    "url": "https://github.com/MeTheHan/termlink.git"
+    "url": "git+https://github.com/MeTheHan/termlink.git"
   }
 }

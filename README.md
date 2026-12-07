@@ -4,9 +4,10 @@
 
 **Turn any browser AI into a full-powered local terminal & coding agent — with zero API keys.**
 
+[![npm version](https://img.shields.io/npm/v/termlink-ai?color=10b981)](https://www.npmjs.com/package/termlink-ai)
+[![npm downloads](https://img.shields.io/npm/dm/termlink-ai?color=06b6d4)](https://www.npmjs.com/package/termlink-ai)
 [![CI](https://github.com/MeTheHan/termlink/actions/workflows/ci.yml/badge.svg)](https://github.com/MeTheHan/termlink/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Node >= 18](https://img.shields.io/badge/node-%3E%3D18-3b82f6.svg)](https://nodejs.org)
 [![Zero Native Deps](https://img.shields.io/badge/native%20deps-zero%20(no%20node--gyp)-10b981.svg)](#architecture)
 
 *Use your existing **ChatGPT**, **Claude**, **Gemini**, **DeepSeek**, **Grok**, **Perplexity**, **Qwen**, or **Open WebUI** tab directly against your local shell, git repository, and filesystem.*
@@ -30,36 +31,33 @@ Existing browser-to-terminal hacks fail in practice because they rely on fragile
 - **Universal & Unbreakable:** Works on any AI web UI via Shadow DOM code-block detection, standard Markdown fenced protocol blocks, and a framework-aware universal chat input adapter (React, ProseMirror, Quill, Lexical, Slate).
 - **Zero Native Compilation:** Pure TypeScript + Node.js (`node-gyp` free). Works out-of-the-box on **Windows (PowerShell/CMD)**, **macOS (zsh/bash)**, and **Linux (bash/sh)**.
 - **Real Stateful Sessions:** Preserves your working directory (`cd`) across commands via a zero-stdout-pollution side channel, streams `stdout`/`stderr` in real time, and reliably kills entire process trees on Stop/Timeout.
-- **Smart Output Engine:** Keeps full terminal output for humans in the Chrome Side Panel while automatically stripping ANSI escape codes, collapsing `\r` progress bars, and applying **Head + Tail smart truncation** for the AI (preserving headers and stack traces while saving tokens).
+- **Smart Output Engine & Full ANSI Colors:** Renders crisp 16-color ANSI terminal output for humans in the Chrome Side Panel, inline cards, and Local Console while stripping ANSI, collapsing `\r` progress bars, and applying **Head + Tail smart truncation** for the AI.
+- **Automatic Secret Redaction Shield:** Automatically detects and masks `.env` secrets, GitHub/AWS/OpenAI/Stripe/Google tokens, private keys, and credentialed database URLs before terminal output is ever sent to cloud browser AIs.
 - **Cross-Platform File Primitives & Surgical Patching:** Beyond shell execution (`termlink:run`), TermLink gives any browser AI clean `termlink:read`, `termlink:write`, and atomic **`termlink:patch`** (`SEARCH/REPLACE` hunks with colored red/green diff preview before approval).
 - **1-Click Undo Checkpoints:** Every file write or patch automatically records a rollback checkpoint — click **`↩ Undo`** in the Side Panel to revert the last change instantly.
-- **Multi-Tab Terminal Sessions:** Open multiple terminal tabs right inside the Chrome Side Panel (keep `npm run dev` running in one tab while your AI debugs in another).
-- **Hardened Local Security:** Strictly bound to `127.0.0.1`, protected by a cryptographic pairing token (`crypto.timingSafeEqual`) and strict WebSocket `Origin` validation to block Cross-Site WebSocket Hijacking (CSWSH). See [SECURITY.md](SECURITY.md).
+- **Multi-Tab Terminal Sessions (FIFO-Safe):** Open multiple independent terminal tabs right inside the Chrome Side Panel — commands within a tab run strictly in order (zero `cwd` races), while separate tabs run concurrently (keep `npm run dev` running in Tab 2 while your AI debugs in Tab 1).
+- **Hardened Local Security:** Strictly bound to `127.0.0.1` (with automatic fallback if port `4242` is busy), protected by a cryptographic pairing token (`crypto.timingSafeEqual`) and strict WebSocket `Origin` validation to block Cross-Site WebSocket Hijacking (CSWSH). See [SECURITY.md](SECURITY.md).
 
 ---
 
 ## 30-Second Quick Start
 
-### 1. Start the local bridge in your project directory
+### 1. Start the local bridge in your project directory (1 command!)
 
 ```bash
-git clone https://github.com/MeTheHan/termlink.git
-cd termlink
-npm install
-npm run build
-node packages/cli/dist/cli.js --cwd /path/to/your/project
+npx termlink-ai
 ```
 
-*(Once published to npm, starting the bridge is a single command: `npx termlink`.)*
+*(Zero `node-gyp`, single lightweight runtime dependency, starts in under 2 seconds on Windows, macOS, and Linux.)*
 
 You'll see a clean startup banner with your **1-Click Pairing Link**:
 
 ```text
-  ⚡ TermLink v0.1.0 — Local AI Terminal Bridge
+  ⚡ TermLink v0.3.0 — Local AI Terminal Bridge
   ─────────────────────────────────────────────────────────────
   Workspace:    /Users/you/my-app
   Shell:        /bin/zsh (darwin/arm64)
-  Mode:         ask (switch anytime in Extension or Console)
+  Mode:         ask | Secret Shield: ON
   Console:      http://127.0.0.1:4242/
   1-Click Pair: http://127.0.0.1:4242/pair#token=tl_...
   ─────────────────────────────────────────────────────────────
@@ -67,9 +65,9 @@ You'll see a clean startup banner with your **1-Click Pairing Link**:
 
 ### 2. Load the Chrome / Edge / Brave / Arc Extension
 
-1. Open `chrome://extensions` (or `edge://extensions` / `brave://extensions`).
-2. Enable **Developer mode**.
-3. Click **Load unpacked** and select `packages/extension/dist`.
+1. Download **`termlink-extension-v0.3.0.zip`** from the [latest GitHub Release](https://github.com/MeTheHan/termlink/releases/latest) and unzip it (or build from source with `npm run build`).
+2. Open `chrome://extensions` (or `edge://extensions` / `brave://extensions`).
+3. Enable **Developer mode**, click **Load unpacked**, and select the unzipped folder.
 
 ### 3. Pair in 1 Click & Go
 
@@ -145,14 +143,15 @@ Read the full engineering deep-dive in [docs/architecture.md](docs/architecture.
 ## CLI Reference
 
 ```text
-Usage: termlink [options]
+Usage: npx termlink-ai [options]
 
 Options:
-  -p, --port <number>       Loopback port to listen on (default: 4242)
+  -p, --port <number>       Loopback port to listen on (default: 4242, auto-fallbacks if busy)
   -c, --cwd <path>          Workspace root directory (default: current directory)
   -m, --mode <mode>         Approval mode: ask | safe-auto | full-auto (default: ask)
       --shell <path>        Override shell executable (e.g. bash, zsh, pwsh, powershell.exe)
-      --allow-outside-cwd   Allow read/write file primitives outside workspace root
+      --allow-outside-cwd   Allow read/write/patch file primitives outside workspace root
+      --no-redact           Disable automatic secret redaction on AI outputs
       --rotate-token        Generate a fresh pairing token
   -v, --version             Print version
   -h, --help                Show help

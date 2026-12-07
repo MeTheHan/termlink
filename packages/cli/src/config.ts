@@ -12,11 +12,13 @@ export interface PersistedConfig {
 
 export interface CliOptions {
   port: number;
+  explicitPort: boolean;
   cwd: string;
   mode: ExecutionMode;
   token: string;
   shell?: string;
   allowOutsideCwd: boolean;
+  redactSecrets: boolean;
   rotateToken: boolean;
   showHelp: boolean;
   showVersion: boolean;
@@ -72,10 +74,12 @@ export function loadOrCreateConfig(rotateToken = false): PersistedConfig {
 
 export function parseCliArgs(argv: string[]): CliOptions {
   let port: number | undefined;
+  let explicitPort = false;
   let cwd = process.cwd();
   let mode: ExecutionMode | undefined;
   let shell: string | undefined;
   let allowOutsideCwd = false;
+  let redactSecrets = true;
   let rotateToken = false;
   let showHelp = false;
   let showVersion = false;
@@ -90,10 +94,13 @@ export function parseCliArgs(argv: string[]): CliOptions {
       rotateToken = true;
     } else if (arg === '--allow-outside-cwd') {
       allowOutsideCwd = true;
+    } else if (arg === '--no-redact') {
+      redactSecrets = false;
     } else if ((arg === '--port' || arg === '-p') && argv[i + 1]) {
       const parsed = Number.parseInt(argv[++i] ?? '', 10);
       if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 65535) {
         port = parsed;
+        explicitPort = true;
       }
     } else if ((arg === '--cwd' || arg === '-c') && argv[i + 1]) {
       cwd = path.resolve(argv[++i] ?? process.cwd());
@@ -111,11 +118,13 @@ export function parseCliArgs(argv: string[]): CliOptions {
 
   return {
     port: port ?? persisted.port,
+    explicitPort,
     cwd,
     mode: mode ?? persisted.mode,
     token: persisted.token,
     shell,
     allowOutsideCwd,
+    redactSecrets,
     rotateToken,
     showHelp,
     showVersion
@@ -127,21 +136,22 @@ export function formatHelpText(): string {
 TermLink v${PROTOCOL_VERSION} — Turn any browser AI into a local terminal & coding agent.
 
 Usage:
-  npx termlink [options]
+  npx termlink-ai [options]
 
 Options:
-  -p, --port <number>       Loopback port to listen on (default: ${DEFAULT_PORT})
+  -p, --port <number>       Loopback port to listen on (default: ${DEFAULT_PORT}, auto-fallbacks if busy)
   -c, --cwd <path>          Workspace root directory (default: current directory)
   -m, --mode <mode>         Approval mode: ask | safe-auto | full-auto (default: ask)
       --shell <path>        Override shell executable (e.g. bash, zsh, pwsh, powershell.exe)
-      --allow-outside-cwd   Allow read/write file primitives outside workspace root
+      --allow-outside-cwd   Allow read/write/patch file primitives outside workspace root
+      --no-redact           Disable automatic secret redaction on AI outputs
       --rotate-token        Generate a fresh pairing token
   -v, --version             Print version
   -h, --help                Show this help message
 
 Examples:
-  npx termlink
-  npx termlink --cwd ./my-project --mode safe-auto
-  npx termlink --port 5050 --rotate-token
+  npx termlink-ai
+  npx termlink-ai --cwd ./my-project --mode safe-auto
+  npx termlink-ai --port 5050 --rotate-token
 `.trim();
 }

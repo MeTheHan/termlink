@@ -181,6 +181,7 @@ function connect(): void {
             exitCode: h.exitCode,
             aiFormatted: h.aiFormatted,
             durationMs: h.durationMs,
+            redactedCount: h.redactedCount,
             timestamp: h.timestamp
           });
         }
@@ -257,6 +258,7 @@ function connect(): void {
           exitCode: r.exitCode,
           aiFormatted: r.aiFormatted,
           durationMs: r.durationMs,
+          redactedCount: r.redactedCount,
           timestamp: r.timestamp
         });
         broadcastEvent({ type: 'EXT_EXEC_COMPLETE', result: r });
@@ -316,12 +318,27 @@ async function init(): Promise<void> {
   if (stored.termlink_settings) {
     settings = { ...DEFAULT_SETTINGS, ...(stored.termlink_settings as Partial<ExtensionSettings>) };
   }
+
+  try {
+    chrome.alarms.create('termlink-keepalive', { periodInMinutes: 0.5 });
+    chrome.alarms.onAlarm.addListener((alarm) => {
+      if (alarm.name === 'termlink-keepalive' && !connected && !connecting && settings.token) {
+        connect();
+      }
+    });
+  } catch {
+    // Ignore if alarms API unavailable
+  }
+
   connect();
 }
 
 chrome.runtime.onMessage.addListener((message: ExtRequestMessage, _sender, sendResponse) => {
   switch (message.type) {
     case 'EXT_GET_SNAPSHOT': {
+      if (!connected && !connecting && settings.token) {
+        connect();
+      }
       sendResponse(getSnapshot());
       return false;
     }

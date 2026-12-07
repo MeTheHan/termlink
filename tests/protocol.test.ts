@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ansiToHtml,
   applyPatchHunks,
   assessActionSafety,
   buildAgentSystemPrompt,
@@ -11,6 +12,7 @@ import {
   parseCodeBlock,
   parseMarkdownBlocks,
   parsePatchHunks,
+  redactSecrets,
   shouldAutoApprove,
   stripAnsi,
   truncateSmart
@@ -234,5 +236,51 @@ describe('@termlink/protocol — surgical patch engine', () => {
     if (!badRes.ok) {
       expect(badRes.failedHunkIndex).toBe(1);
     }
+  });
+});
+
+describe('@termlink/protocol — secret redaction shield & XSS-safe ANSI renderer', () => {
+  it('redacts cloud API keys, GitHub/AWS/Stripe tokens, DB passwords, and private keys', () => {
+    const leaky = [
+      'OPENAI_API_KEY=sk-proj-abcdefghijklmnopqrstuvwxyz123456',
+      'ghp_1234567890abcdefghijklmnopQRSTUV',
+      'AKIAIOSFODNN7EXAMPLE',
+      'postgres://admin:supersecretpass@db.internal:5432/prod',
+      '-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----'
+    ].join('\n');
+
+    const res = redactSecrets(leaky);
+    expect(res.redactedCount).toBeGreaterThanOrEqual(5);
+    expect(res.text).not.toContain('supersecretpass');
+    expect(res.text).not.toContain('AKIAIOSFODNN7EXAMPLE');
+    expect(res.text).not.toContain('ghp_1234567890');
+    expect(res.text).toContain('[REDACTED_PRIVATE_KEY]');
+    expect(res.text).toContain('postgres://admin:[REDACTED_PASSWORD]@db.internal:5432/prod');
+  });
+
+  it('annotates redacted secrets in AI result envelopes', () => {
+    const out = formatResultForAI({
+      requestId: 'r_sec',
+      sessionId: 'default',
+      action: { kind: 'run', command: 'env' },
+      status: 'success',
+      exitCode: 0,
+      stdout: 'GITHUB_TOKEN=ghp_1234567890abcdefghijklmnopQRSTUV',
+      stderr: '',
+      combinedOutput: 'GITHUB_TOKEN=ghp_1234567890abcdefghijklmnopQRSTUV',
+      cwd: '/repo',
+      durationMs: 12,
+      timestamp: 1000
+    });
+    expect(out.redactedCount).toBeGreaterThan(0);
+    expect(out.formatted).toContain('secret');
+    expect(out.formatted).not.toContain('ghp_1234567890');
+  });
+
+  it('converts ANSI codes to safe HTML spans while escaping script tags', () => {
+    const html = ansiToHtml('\u001b[32mPASS\u001b[0m <script>alert(1)</script>');
+    expect(html).toContain('<span class="ansi-green">PASS</span>');
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(html).not.toContain('<script>');
   });
 });

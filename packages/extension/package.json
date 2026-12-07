@@ -1,11 +1,11 @@
 {
   "name": "@termlink/extension",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Chrome/Edge/Brave/Arc Manifest V3 extension for TermLink",
   "type": "module",
   "dependencies": {
-    "@termlink/protocol": "0.2.0"
+    "@termlink/protocol": "0.3.0"
   },
   "scripts": {
     "build": "node build.mjs",

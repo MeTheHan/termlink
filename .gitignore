@@ -10,4 +10,6 @@ Thumbs.db
 .env.*
 packages/extension/dist/
 packages/cli/dist/
+packages/cli/README.md
+packages/cli/LICENSE
 packages/protocol/dist/

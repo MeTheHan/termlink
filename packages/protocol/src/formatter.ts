@@ -1,3 +1,4 @@
+import { redactSecrets } from './redact.js';
 import type { ExecutionResult } from './types.js';
 
 // Comprehensive ANSI / VT100 escape sequence matcher (CSI, OSC, 2-byte escapes)
@@ -103,14 +104,23 @@ export function cleanOutputForAI(rawOutput: string, options?: TruncateOptions): 
   return truncateSmart(cleaned, options);
 }
 
+export interface FormatAIOptions extends TruncateOptions {
+  redactSecrets?: boolean;
+}
+
 /**
  * Formats an execution result into a compact, unambiguous Markdown message to feed back to any browser AI.
+ * Applies ANSI stripping, `\r` collapse, secret redaction (enabled by default), and Head+Tail smart truncation.
  */
 export function formatResultForAI(
   result: Omit<ExecutionResult, 'aiFormatted' | 'truncated'>,
-  options?: TruncateOptions
-): { formatted: string; truncated: boolean } {
-  const cleaned = cleanOutputForAI(result.combinedOutput, options);
+  options: FormatAIOptions = {}
+): { formatted: string; truncated: boolean; redactedCount: number } {
+  const shouldRedact = options.redactSecrets !== false;
+  const cleanedRaw = cleanOutputForAI(result.combinedOutput, options);
+  const redacted = shouldRedact
+    ? redactSecrets(cleanedRaw.text)
+    : { text: cleanedRaw.text, redactedCount: 0 };
 
   const actionLabel =
     result.action.kind === 'run'
@@ -126,22 +136,29 @@ export function formatResultForAI(
       ? `exit: ${result.exitCode ?? 'null'}`
       : `status: ${result.status}`;
 
-  const header = `[TermLink | ${actionLabel} | ${exitLabel} | cwd: ${result.cwd} | ${result.durationMs}ms]`;
+  const redactNote =
+    redacted.redactedCount > 0
+      ? ` | ${redacted.redactedCount} secret${redacted.redactedCount === 1 ? '' : 's'} redacted`
+      : '';
 
-  if (!cleaned.text) {
+  const header = `[TermLink | ${actionLabel} | ${exitLabel} | cwd: ${result.cwd} | ${result.durationMs}ms${redactNote}]`;
+
+  if (!redacted.text) {
     return {
       formatted: `${header}\n(no output)`,
-      truncated: false
+      truncated: false,
+      redactedCount: redacted.redactedCount
     };
   }
 
   // Choose a fence longer than any backtick sequence inside the output to avoid breaking Markdown
-  const backtickRuns = cleaned.text.match(/`{3,}/g) ?? [];
+  const backtickRuns = redacted.text.match(/`{3,}/g) ?? [];
   const maxTicks = backtickRuns.reduce((max, run) => Math.max(max, run.length), 2);
   const fence = '`'.repeat(Math.max(3, maxTicks + 1));
 
   return {
-    formatted: `${header}\n${fence}text\n${cleaned.text}\n${fence}`,
-    truncated: cleaned.truncated
+    formatted: `${header}\n${fence}text\n${redacted.text}\n${fence}`,
+    truncated: cleanedRaw.truncated,
+    redactedCount: redacted.redactedCount
   };
 }

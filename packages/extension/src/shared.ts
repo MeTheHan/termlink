@@ -36,6 +36,7 @@ export interface LiveRunState {
   exitCode: number | null;
   aiFormatted?: string;
   durationMs?: number;
+  redactedCount?: number;
   timestamp: number;
 }
 

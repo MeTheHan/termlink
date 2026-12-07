@@ -30,11 +30,13 @@ import { detectDefaultShell, runManagedCommand, type RunningProcessHandle } from
 
 export interface TermLinkServerOptions {
   port: number;
+  allowPortFallback?: boolean;
   token: string;
   cwd: string;
   mode: ExecutionMode;
   shell?: string;
   allowOutsideCwd?: boolean;
+  redactSecrets?: boolean;
   onLog?: (event: string) => void;
 }
 
@@ -87,6 +89,7 @@ export class TermLinkServer {
   private sessions = new Map<string, InternalSession>();
   private pending = new Map<string, PendingRecord>();
   private runningProcesses = new Map<string, RunningProcessHandle>();
+  private sessionQueues = new Map<string, Promise<void>>();
   private history: ExecutionResult[] = [];
   private undoStack: FileCheckpoint[] = [];
 
@@ -94,6 +97,8 @@ export class TermLinkServer {
   private readonly workspaceRoot: string;
   private readonly shell: string;
   private readonly allowOutsideCwd: boolean;
+  private readonly redactSecretsEnabled: boolean;
+  private readonly allowPortFallback: boolean;
   private readonly onLog?: (event: string) => void;
   private mode: ExecutionMode;
   private boundPort: number;
@@ -104,6 +109,8 @@ export class TermLinkServer {
     this.mode = options.mode;
     this.shell = detectDefaultShell(options.shell);
     this.allowOutsideCwd = Boolean(options.allowOutsideCwd);
+    this.redactSecretsEnabled = options.redactSecrets !== false;
+    this.allowPortFallback = Boolean(options.allowPortFallback);
     this.boundPort = options.port;
     this.onLog = options.onLog;
 
@@ -149,17 +156,41 @@ export class TermLinkServer {
   }
 
   async start(): Promise<number> {
-    return new Promise((resolve, reject) => {
-      this.httpServer.once('error', reject);
-      this.httpServer.listen(this.boundPort, '127.0.0.1', () => {
-        const addr = this.httpServer.address();
-        if (addr && typeof addr === 'object') {
-          this.boundPort = addr.port;
+    const maxAttempts = this.allowPortFallback && this.boundPort > 0 ? 11 : 1;
+    const basePort = this.boundPort;
+
+    for (let offset = 0; offset < maxAttempts; offset++) {
+      const candidatePort = basePort === 0 ? 0 : basePort + offset;
+      try {
+        const bound = await new Promise<number>((resolve, reject) => {
+          const onErr = (err: NodeJS.ErrnoException) => {
+            this.httpServer.removeListener('listening', onListening);
+            reject(err);
+          };
+          const onListening = () => {
+            this.httpServer.removeListener('error', onErr);
+            const addr = this.httpServer.address();
+            resolve(addr && typeof addr === 'object' ? addr.port : candidatePort);
+          };
+          this.httpServer.once('error', onErr);
+          this.httpServer.once('listening', onListening);
+          this.httpServer.listen(candidatePort, '127.0.0.1');
+        });
+        this.boundPort = bound;
+        if (offset > 0) {
+          this.log(`Port ${basePort} was busy — bound cleanly to 127.0.0.1:${bound}`);
         }
-        this.httpServer.removeListener('error', reject);
-        resolve(this.boundPort);
-      });
-    });
+        return this.boundPort;
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code === 'EADDRINUSE' && offset < maxAttempts - 1) {
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    throw new Error(`Unable to bind TermLink on 127.0.0.1:${basePort}-${basePort + maxAttempts - 1}`);
   }
 
   async stop(): Promise<void> {
@@ -192,6 +223,7 @@ export class TermLinkServer {
       mode: this.mode,
       hostname: os.hostname(),
       port: this.boundPort,
+      redactSecrets: this.redactSecretsEnabled,
       undoCount: this.undoStack.length,
       lastUndoSummary: latestUndo ? `${latestUndo.actionKind} ${latestUndo.path}` : null
     };
@@ -473,7 +505,21 @@ export class TermLinkServer {
     await this.executeAction({ ...request, sessionId: session.id });
   }
 
-  private async executeAction(request: ExecutionRequest): Promise<void> {
+  /**
+   * Serializes commands per session (FIFO) so stateful `cwd` transitions never race,
+   * while independent terminal tabs execute concurrently.
+   */
+  private executeAction(request: ExecutionRequest): Promise<void> {
+    const sessionKey = this.sessions.has(request.sessionId) ? request.sessionId : 'default';
+    const prev = this.sessionQueues.get(sessionKey) ?? Promise.resolve();
+    const next = prev
+      .catch(() => {})
+      .then(() => this.runActionImmediate({ ...request, sessionId: sessionKey }));
+    this.sessionQueues.set(sessionKey, next);
+    return next;
+  }
+
+  private async runActionImmediate(request: ExecutionRequest): Promise<void> {
     const session = this.sessions.get(request.sessionId) ?? this.sessions.get('default')!;
     const timestamp = Date.now();
 
@@ -489,7 +535,7 @@ export class TermLinkServer {
     });
     this.broadcastState();
 
-    this.log(`Executing: ${this.summarizeAction(request.action)}`);
+    this.log(`Executing [${session.name}]: ${this.summarizeAction(request.action)}`);
 
     if (request.action.kind === 'read' || request.action.kind === 'write' || request.action.kind === 'patch') {
       const outcome =
@@ -522,17 +568,56 @@ export class TermLinkServer {
         durationMs: outcome.durationMs,
         timestamp
       };
-      const formatted = formatResultForAI(baseResult);
+      const formatted = formatResultForAI(baseResult, { redactSecrets: this.redactSecretsEnabled });
       const fullResult: ExecutionResult = {
         ...baseResult,
         aiFormatted: formatted.formatted,
-        truncated: formatted.truncated
+        truncated: formatted.truncated,
+        redactedCount: formatted.redactedCount
       };
       this.pushHistory(fullResult);
       this.broadcast({ type: 'exec:complete', result: fullResult });
       this.broadcastState();
       return;
     }
+
+    // 32ms Chunk Coalescing Buffer (~30fps max broadcast rate to prevent UI/SW flooding)
+    let pendingStdout = '';
+    let pendingStderr = '';
+    let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const flushChunks = () => {
+      if (flushTimer) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+      }
+      if (pendingStdout) {
+        this.broadcast({
+          type: 'exec:chunk',
+          requestId: request.requestId,
+          sessionId: session.id,
+          stream: 'stdout',
+          data: pendingStdout
+        });
+        pendingStdout = '';
+      }
+      if (pendingStderr) {
+        this.broadcast({
+          type: 'exec:chunk',
+          requestId: request.requestId,
+          sessionId: session.id,
+          stream: 'stderr',
+          data: pendingStderr
+        });
+        pendingStderr = '';
+      }
+    };
+
+    const scheduleFlush = () => {
+      if (!flushTimer) {
+        flushTimer = setTimeout(flushChunks, 32);
+      }
+    };
 
     // Shell command execution with live streaming + stateful CWD persistence
     const handle = runManagedCommand({
@@ -541,27 +626,18 @@ export class TermLinkServer {
       shell: session.shell,
       timeoutMs: request.timeoutMs,
       onStdout: (data) => {
-        this.broadcast({
-          type: 'exec:chunk',
-          requestId: request.requestId,
-          sessionId: session.id,
-          stream: 'stdout',
-          data
-        });
+        pendingStdout += data;
+        scheduleFlush();
       },
       onStderr: (data) => {
-        this.broadcast({
-          type: 'exec:chunk',
-          requestId: request.requestId,
-          sessionId: session.id,
-          stream: 'stderr',
-          data
-        });
+        pendingStderr += data;
+        scheduleFlush();
       }
     });
 
     this.runningProcesses.set(request.requestId, handle);
     const outcome = await handle.promise;
+    flushChunks();
     this.runningProcesses.delete(request.requestId);
 
     session.cwd = outcome.finalCwd;
@@ -590,14 +666,16 @@ export class TermLinkServer {
       timestamp
     };
 
-    const formatted = formatResultForAI(baseResult);
+    const formatted = formatResultForAI(baseResult, { redactSecrets: this.redactSecretsEnabled });
     const fullResult: ExecutionResult = {
       ...baseResult,
       aiFormatted: formatted.formatted,
-      truncated: formatted.truncated
+      truncated: formatted.truncated,
+      redactedCount: formatted.redactedCount
     };
 
-    this.log(`Finished [${status}, exit=${outcome.exitCode ?? 'null'}, ${outcome.durationMs}ms]`);
+    const redactLog = formatted.redactedCount > 0 ? `, redacted=${formatted.redactedCount}` : '';
+    this.log(`Finished [${status}, exit=${outcome.exitCode ?? 'null'}, ${outcome.durationMs}ms${redactLog}]`);
     this.pushHistory(fullResult);
     this.broadcast({ type: 'exec:complete', result: fullResult });
     this.broadcastState();

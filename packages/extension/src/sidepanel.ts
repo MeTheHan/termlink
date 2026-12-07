@@ -1,4 +1,5 @@
 import {
+  ansiToHtml,
   buildAgentSystemPrompt,
   buildAgentSystemPromptFromHost,
   buildPatchDiffLines,
@@ -274,14 +275,14 @@ function renderRuns(): void {
   const runs = snapshot?.runs ?? [];
 
   if (runs.length === 0) {
-    list.innerHTML = `<div class="empty">Run <code>npx termlink</code> in your project folder, open the 1-click pairing link, and click <strong>Inject Agent Prompt</strong> on ChatGPT, Claude, Gemini, or DeepSeek.</div>`;
+    list.innerHTML = `<div class="empty">Run <code>npx termlink-ai</code> in your project folder, open the 1-click pairing link, and click <strong>Inject Agent Prompt</strong> on ChatGPT, Claude, Gemini, or DeepSeek.</div>`;
     return;
   }
 
   list.innerHTML = '';
   for (const run of runs) {
     const card = document.createElement('div');
-    card.className = 'card';
+    card.className = `card${run.status === 'running' ? ' running' : ''}`;
 
     const head = document.createElement('div');
     head.className = 'card-head';
@@ -304,12 +305,22 @@ function renderRuns(): void {
     const pre = document.createElement('pre');
     pre.className = 'output-pre';
     pre.dataset.runId = run.requestId;
-    pre.textContent = stripAnsi(run.output || '(no output)');
+    pre.innerHTML = run.output ? ansiToHtml(run.output) : '<span class="ansi-dim">(no output)</span>';
 
     const foot = document.createElement('div');
     foot.className = 'card-foot';
-    const meta = document.createElement('span');
-    meta.textContent = run.durationMs !== undefined ? `${run.durationMs}ms` : 'streaming...';
+    const meta = document.createElement('div');
+    meta.className = 'foot-meta';
+    const durSpan = document.createElement('span');
+    durSpan.textContent = run.durationMs !== undefined ? `${run.durationMs}ms` : 'streaming...';
+    meta.appendChild(durSpan);
+
+    if (run.redactedCount && run.redactedCount > 0) {
+      const shield = document.createElement('span');
+      shield.className = 'badge shield';
+      shield.textContent = `🛡 ${run.redactedCount} redacted`;
+      meta.appendChild(shield);
+    }
 
     const actions = document.createElement('div');
     actions.className = 'btn-row';
@@ -322,23 +333,39 @@ function renderRuns(): void {
         chrome.runtime.sendMessage({ type: 'EXT_EXEC_KILL', requestId: run.requestId });
       };
       actions.appendChild(stopBtn);
-    } else if (run.aiFormatted) {
-      const sendBtn = document.createElement('button');
-      sendBtn.className = 'btn sm';
-      sendBtn.textContent = '↩ Send to AI';
-      sendBtn.onclick = () => {
-        chrome.runtime.sendMessage(
-          { type: 'EXT_INJECT_TO_ACTIVE_TAB', text: run.aiFormatted!, autoSubmit: false },
-          (res: { ok?: boolean; reason?: string } | undefined) => {
-            if (res?.ok) {
-              showNotice('Output inserted into active AI chat box.', true, 2000);
-            } else {
-              showNotice(res?.reason || 'Could not insert into active tab.');
+    } else {
+      if (run.output) {
+        const copyBtn = document.createElement('button');
+        copyBtn.className = 'btn sm';
+        copyBtn.textContent = 'Copy';
+        copyBtn.onclick = async () => {
+          await navigator.clipboard.writeText(stripAnsi(run.output));
+          copyBtn.textContent = '✓';
+          setTimeout(() => {
+            copyBtn.textContent = 'Copy';
+          }, 1400);
+        };
+        actions.appendChild(copyBtn);
+      }
+
+      if (run.aiFormatted) {
+        const sendBtn = document.createElement('button');
+        sendBtn.className = 'btn sm';
+        sendBtn.textContent = '↩ Send to AI';
+        sendBtn.onclick = () => {
+          chrome.runtime.sendMessage(
+            { type: 'EXT_INJECT_TO_ACTIVE_TAB', text: run.aiFormatted!, autoSubmit: false },
+            (res: { ok?: boolean; reason?: string } | undefined) => {
+              if (res?.ok) {
+                showNotice('Output inserted into active AI chat box.', true, 2000);
+              } else {
+                showNotice(res?.reason || 'Could not insert into active tab.');
+              }
             }
-          }
-        );
-      };
-      actions.appendChild(sendBtn);
+          );
+        };
+        actions.appendChild(sendBtn);
+      }
     }
 
     foot.append(meta, actions);
@@ -455,8 +482,12 @@ chrome.runtime.onMessage.addListener((msg: ExtEventMessage) => {
     showNotice(msg.message, msg.ok, 2800);
   } else if (msg.type === 'EXT_EXEC_CHUNK') {
     const pre = document.querySelector<HTMLPreElement>(`pre[data-run-id="${msg.requestId}"]`);
+    const run = snapshot?.runs.find((r) => r.requestId === msg.requestId);
+    if (run) {
+      run.output += msg.data;
+    }
     if (pre) {
-      pre.textContent = (pre.textContent === '(no output)' ? '' : pre.textContent ?? '') + stripAnsi(msg.data);
+      pre.innerHTML = ansiToHtml(run ? run.output : msg.data);
       pre.scrollTop = pre.scrollHeight;
     }
   } else if (msg.type === 'EXT_CONTEXT_RESULT') {

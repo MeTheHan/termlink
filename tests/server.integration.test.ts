@@ -321,4 +321,46 @@ describe('TermLinkServer — end-to-end bridge integration', () => {
 
     client.ws.close();
   });
+
+  it('auto-fallbacks to the next free port when default port is occupied and redacts secrets', async () => {
+    // Attempt starting a second server targeting the already-occupied `port` with allowPortFallback
+    const second = new TermLinkServer({
+      port,
+      allowPortFallback: true,
+      token: TOKEN,
+      cwd: tmpDir,
+      mode: 'full-auto'
+    });
+    const secondPort = await second.start();
+    try {
+      expect(secondPort).toBeGreaterThan(port);
+
+      const client = createWsHelper(`ws://127.0.0.1:${secondPort}`);
+      await client.openPromise;
+      client.send({ type: 'auth', token: TOKEN });
+      await client.waitForType('auth:ok');
+
+      const leakCmd =
+        process.platform === 'win32'
+          ? 'Write-Output "TOKEN=ghp_1234567890abcdefghijklmnopQRSTUV"'
+          : 'echo "TOKEN=ghp_1234567890abcdefghijklmnopQRSTUV"';
+
+      client.send({
+        type: 'exec:request',
+        payload: {
+          requestId: 'sec_1',
+          sessionId: 'default',
+          action: { kind: 'run', command: leakCmd }
+        }
+      });
+
+      const done = await client.waitForType('exec:complete');
+      expect(done.result.redactedCount).toBeGreaterThan(0);
+      expect(done.result.aiFormatted).not.toContain('ghp_1234567890');
+      expect(done.result.aiFormatted).toContain('[REDACTED_GITHUB_TOKEN]');
+      client.ws.close();
+    } finally {
+      await second.stop();
+    }
+  });
 });

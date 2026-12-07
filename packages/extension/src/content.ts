@@ -1,4 +1,6 @@
 import {
+  ANSI_THEME_CSS,
+  ansiToHtml,
   parseCodeBlock,
   stripAnsi,
   type ExecutionResult,
@@ -113,28 +115,54 @@ function getActionLabel(parsed: ParsedBlock): { badge: string; button: string } 
 const WIDGET_CSS = `
 :host {
   display: block;
-  margin-top: 6px;
-  margin-bottom: 10px;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  margin-top: 7px;
+  margin-bottom: 11px;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+@keyframes tlShimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(260%); }
+}
+@keyframes tlFade {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 .tl-wrap {
-  background: #0d1117;
-  border: 1px solid #243040;
+  position: relative;
+  background: rgba(13, 18, 26, 0.94);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(148, 163, 184, 0.18);
   border-radius: 10px;
   overflow: hidden;
-  color: #e6edf3;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+  color: #eef2f7;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  transition: border-color 0.2s ease;
+  animation: tlFade 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .tl-wrap.proto {
   border-color: rgba(16, 185, 129, 0.45);
+}
+.tl-wrap.running {
+  border-color: rgba(59, 130, 246, 0.5);
+}
+.tl-wrap.running::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 45%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #3b82f6, #06b6d4, transparent);
+  animation: tlShimmer 1.3s ease-in-out infinite;
+  z-index: 2;
 }
 .tl-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 10px;
-  background: #131922;
+  padding: 6.5px 10px;
+  background: rgba(20, 27, 39, 0.85);
   font-size: 12px;
   flex-wrap: wrap;
 }
@@ -148,9 +176,9 @@ const WIDGET_CSS = `
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
+  width: 19px;
+  height: 19px;
+  border-radius: 5px;
   background: linear-gradient(135deg, #10b981, #06b6d4);
   color: #03140e;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -159,7 +187,7 @@ const WIDGET_CSS = `
   flex-shrink: 0;
 }
 .tl-tag {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11.5px;
   color: #93c5fd;
   white-space: nowrap;
@@ -170,15 +198,15 @@ const WIDGET_CSS = `
 .tl-tag.proto { color: #6ee7b7; }
 .tl-status {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: #1d2633;
-  color: #8b949e;
+  font-size: 10.5px;
+  padding: 1.5px 6.5px;
+  border-radius: 5px;
+  background: rgba(148, 163, 184, 0.12);
+  color: #94a3b8;
 }
 .tl-status.ok { background: rgba(16,185,129,0.18); color: #6ee7b7; }
 .tl-status.err { background: rgba(239,68,68,0.18); color: #fca5a5; }
-.tl-status.run { background: rgba(59,130,246,0.2); color: #93c5fd; }
+.tl-status.run { background: rgba(59,130,246,0.22); color: #93c5fd; }
 .tl-status.warn { background: rgba(245,158,11,0.18); color: #fcd34d; }
 .tl-actions {
   display: flex;
@@ -186,45 +214,48 @@ const WIDGET_CSS = `
   gap: 6px;
 }
 .tl-btn {
-  border: 1px solid #2b384b;
-  background: #1b2432;
-  color: #e6edf3;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: #1a2332;
+  color: #eef2f7;
   font-size: 11.5px;
   font-weight: 600;
-  padding: 4px 10px;
-  border-radius: 6px;
+  padding: 4.5px 10px;
+  border-radius: 7px;
   cursor: pointer;
-  transition: background 0.12s ease;
+  transition: background 0.14s ease, transform 0.12s cubic-bezier(0.16, 1, 0.3, 1);
 }
-.tl-btn:hover { background: #263245; }
+.tl-btn:hover:not(:disabled) { background: #243146; transform: translateY(-0.5px); }
+.tl-btn:active:not(:disabled) { transform: scale(0.96); }
 .tl-btn.primary {
-  background: #10b981;
+  background: linear-gradient(135deg, #10b981, #0ea5a0);
   color: #03140e;
   border-color: transparent;
 }
-.tl-btn.primary:hover { background: #34d399; }
+.tl-btn.primary:hover:not(:disabled) { background: linear-gradient(135deg, #34d399, #22d3ee); }
 .tl-btn.danger {
   background: rgba(239, 68, 68, 0.16);
   color: #fca5a5;
   border-color: rgba(239, 68, 68, 0.35);
 }
 .tl-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.42;
   cursor: not-allowed;
 }
 .tl-drawer {
-  border-top: 1px solid #243040;
-  background: #080b0f;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  background: #06090d;
   padding: 10px 12px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
-  line-height: 1.45;
+  line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
-  max-height: 260px;
+  max-height: 270px;
   overflow-y: auto;
-  color: #d1d9e0;
+  color: #d4dce6;
+  animation: tlFade 0.18s ease;
 }
+${ANSI_THEME_CSS}
 `;
 
 function renderWidget(w: MountedWidget): void {
@@ -255,7 +286,7 @@ function renderWidget(w: MountedWidget): void {
   const wrap = w.shadow.querySelector('.tl-wrap') as HTMLElement | null;
   if (!wrap) return;
 
-  wrap.className = `tl-wrap${w.parsed.isProtocolBlock ? ' proto' : ''}`;
+  wrap.className = `tl-wrap${w.parsed.isProtocolBlock ? ' proto' : ''}${isRunning ? ' running' : ''}`;
   const tagEl = w.shadow.querySelector('.tl-tag') as HTMLElement;
   tagEl.textContent = labels.badge;
   tagEl.className = `tl-tag${w.parsed.isProtocolBlock ? ' proto' : ''}`;
@@ -307,6 +338,20 @@ function renderWidget(w: MountedWidget): void {
   }
 
   if (w.lastResult) {
+    if (w.lastResult.combinedOutput) {
+      const copyBtn = document.createElement('button');
+      copyBtn.className = 'tl-btn';
+      copyBtn.textContent = 'Copy';
+      copyBtn.onclick = async () => {
+        await navigator.clipboard.writeText(stripAnsi(w.lastResult!.combinedOutput));
+        copyBtn.textContent = '✓';
+        setTimeout(() => {
+          copyBtn.textContent = 'Copy';
+        }, 1400);
+      };
+      actionsEl.append(copyBtn);
+    }
+
     const sendBtn = document.createElement('button');
     sendBtn.className = 'tl-btn';
     sendBtn.textContent = '↩ Send to AI';
@@ -340,8 +385,8 @@ function renderWidget(w: MountedWidget): void {
       drawer.className = 'tl-drawer';
       wrap.appendChild(drawer);
     }
-    const text = stripAnsi(w.outputBuffer || w.lastResult?.combinedOutput || '(no output)');
-    drawer.textContent = text;
+    const rawOut = w.outputBuffer || w.lastResult?.combinedOutput || '';
+    drawer.innerHTML = rawOut ? ansiToHtml(rawOut) : '<span class="ansi-dim">(no output)</span>';
     drawer.scrollTop = drawer.scrollHeight;
   } else if (drawer) {
     drawer.remove();
